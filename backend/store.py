@@ -24,6 +24,7 @@ def open_db(path: Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(p), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 8000")
     return conn
 
 
@@ -208,6 +209,75 @@ CREATE TABLE IF NOT EXISTS stub_cook_bath (
   linked INTEGER NOT NULL DEFAULT 0,
   last_temp_c REAL,
   updated_at TEXT
+);
+
+-- ========== silkreel-10 · 癸班 定型箱门 → 保温计时（甲路径：单事务） ==========
+
+-- 定型箱台账：当前箱门闭锁反馈（癸班只认门锁回执）
+CREATE TABLE IF NOT EXISTS setting_boxes (
+  id INTEGER PRIMARY KEY,
+  box_code TEXT NOT NULL UNIQUE,
+  box_name TEXT NOT NULL DEFAULT '',
+  shift_code TEXT NOT NULL DEFAULT '癸班',
+  lane TEXT NOT NULL DEFAULT '',
+  door_locked INTEGER NOT NULL DEFAULT 0,
+  lock_receipt_no TEXT NOT NULL DEFAULT '',
+  lock_ts TEXT NOT NULL DEFAULT '',
+  lock_actor TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+
+-- 门锁回执流水：每次门态反馈一张回执，未锁回执同样留痕但不得驱动计时
+CREATE TABLE IF NOT EXISTS door_lock_receipts (
+  id INTEGER PRIMARY KEY,
+  receipt_no TEXT NOT NULL UNIQUE,
+  box_code TEXT NOT NULL,
+  locked INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT '定型箱门锁回执',
+  actor TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  lock_ts TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_door_receipts_box
+  ON door_lock_receipts(box_code);
+
+-- 正式保温计时栏（甲路径唯一正式写区；不存在影子计时表/升正迁移双轨）
+CREATE TABLE IF NOT EXISTS hold_timers (
+  id INTEGER PRIMARY KEY,
+  timer_code TEXT NOT NULL UNIQUE,
+  box_code TEXT NOT NULL,
+  shift_code TEXT NOT NULL DEFAULT '癸班',
+  batch_ref TEXT NOT NULL DEFAULT '',
+  target_minutes INTEGER NOT NULL DEFAULT 30,
+  status TEXT NOT NULL DEFAULT '计时中',
+  door_receipt_no TEXT NOT NULL,
+  door_lock_ts TEXT NOT NULL,
+  timer_ts TEXT NOT NULL,
+  window_gap_s REAL NOT NULL DEFAULT 0,
+  operator TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  completed_at TEXT NOT NULL DEFAULT '',
+  completed_note TEXT NOT NULL DEFAULT ''
+);
+
+-- 落库边界：同一定型箱至多一条「计时中」正式行（箱门计时锁之外的数据库兜底）
+CREATE UNIQUE INDEX IF NOT EXISTS ux_hold_timers_active_box
+  ON hold_timers(box_code) WHERE status = '计时中';
+
+-- 烘丝页口径：烘丝房台账（烘丝 → 定型 交接的上游工序）
+CREATE TABLE IF NOT EXISTS drying_rooms (
+  id INTEGER PRIMARY KEY,
+  room_code TEXT NOT NULL UNIQUE,
+  room_name TEXT NOT NULL,
+  shift_code TEXT NOT NULL DEFAULT '癸班',
+  temp_c REAL NOT NULL DEFAULT 68.0,
+  humidity_pct REAL NOT NULL DEFAULT 55.0,
+  status TEXT NOT NULL DEFAULT '烘丝中',
+  batch_ref TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
 );
 """
 

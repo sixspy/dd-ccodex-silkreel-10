@@ -1,0 +1,47 @@
+{
+  "ticket": "silkreel-10",
+  "shift_code": "癸班",
+  "chain": "定型箱门未锁禁启动保温计时",
+  "accident_name": "箱门未锁却开保温计时",
+  "log_source": "缫丝质检室当班日志·癸班",
+  "chosen_write_path": "甲",
+  "lock_surface": "箱门计时锁",
+  "box": {
+    "box_code": "DX-癸-01",
+    "box_name": "癸班一号定型箱",
+    "shift_code": "癸班",
+    "lane": "定型甲列",
+    "door_locked": 0
+  },
+  "door_feedback": {
+    "receipt_no": "DOOR-RCP-癸-01-UNLOCKED",
+    "locked": 0,
+    "source": "定型箱门锁回执",
+    "actor": "gui-shift-reeler",
+    "note": "箱门闩反馈未到位：门未锁"
+  },
+  "timer_attempt": {
+    "timer_code": "TIMER-癸-F10-ACCIDENT",
+    "target_minutes": 30,
+    "batch_ref": "卷-癸-07",
+    "note": "事故复现夹具：箱门未锁却启动保温计时"
+  },
+  "locked_happy": {
+    "box_code": "DX-癸-02",
+    "box_name": "癸班二号定型箱",
+    "shift_code": "癸班",
+    "lane": "定型乙列",
+    "door_locked": 1,
+    "receipt_no": "DOOR-RCP-癸-02-LOCKED",
+    "timer_code": "TIMER-癸-F10-OK",
+    "target_minutes": 45,
+    "batch_ref": "卷-癸-08"
+  },
+  "race_box": {
+    "box_code": "DX-癸-RACE",
+    "box_name": "癸班争用定型箱",
+    "shift_code": "癸班",
+    "lane": "定型争用列",
+    "receipt_no": "DOOR-RCP-癸-RACE-LOCKED"
+  }
+}

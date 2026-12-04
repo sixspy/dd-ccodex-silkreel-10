@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>保温计时台账 · 缫丝煮茧台</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body data-page="timer">
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">保温<em>计时台账</em></div>
+      <div>
+        <span id="userbar" class="muted"></span>
+        <button id="logout-btn" class="btn ghost" type="button">退出</button>
+      </div>
+    </div>
+    <nav class="hnav">
+      <a href="/index.html">总览</a>
+      <a href="/cocoon.html">茧批分拣</a>
+      <a href="/cook.html">煮茧场次</a>
+      <a href="/denier.html">纤度封存</a>
+      <a href="/skein.html">丝绞发运</a>
+      <a href="/drying.html">烘丝</a>
+      <a href="/setting.html">定型</a>
+      <a href="/timer.html">保温计时</a>
+      <a href="/stubs.html">外设空桩</a>
+    </nav>
+    <div id="page-err"></div>
+
+    <div class="card">
+      <h2>正式保温计时栏（hold_timers）</h2>
+      <p class="muted">
+        甲路径唯一正式写区：每行绑定同窗门锁回执与「门锁戳 / 计时戳」。
+        箱门未锁的启动一律拒写，<strong>不在本栏产生行</strong>；争用双开由「箱门计时锁」裁决为一成一败。
+      </p>
+      <form id="timer-filter-form" class="inline filter-row">
+        <label>按定型箱筛选</label>
+        <input name="box_code" placeholder="如 DX-癸-01（留空全部）" />
+        <label>状态</label>
+        <select name="status">
+          <option value="">全部</option>
+          <option value="计时中">计时中</option>
+          <option value="已完成">已完成</option>
+          <option value="已中止">已中止</option>
+        </select>
+        <button class="btn ghost" type="submit">筛选</button>
+        <button class="btn ghost" type="button" id="timer-refresh-btn">刷新</button>
+      </form>
+      <div id="timer-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>完结 / 中止计时（释放箱门计时锁）</h2>
+      <form id="timer-finish-form" class="inline">
+        <label>计时单 ID</label>
+        <input name="timer_id" type="number" required placeholder="计时行首列 ID" />
+        <label>备注</label>
+        <input name="note" placeholder="如：保温到时，转下工序" />
+        <button class="btn" type="submit" name="action" value="complete">完结计时</button>
+        <button class="btn ghost" type="submit" name="action" value="abort" id="timer-abort-btn">中止计时</button>
+      </form>
+      <p class="muted">完结或中止后释放「箱门计时锁」，该箱凭新的门锁回执可开启下一轮。</p>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

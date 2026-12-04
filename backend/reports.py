@@ -9,9 +9,12 @@ from backend import (
     denier_seal_flow,
     denier_stub,
     bath_stub,
+    door_flow,
+    drying_flow,
     ship_flow,
     skein_flow,
     store,
+    timer_flow,
 )
 from backend.silk_rules import process_steps, warehouse_slots
 
@@ -59,6 +62,9 @@ def dashboard(conn) -> dict:
             "denier_meter": denier_stub.read(conn),
             "cook_bath": bath_stub.read(conn),
         },
+        "setting": door_flow.door_board(conn),
+        "timers": timer_flow.timer_board(conn),
+        "drying": drying_flow.room_board(conn),
         "warehouse_slots_free": _free_slots(conn),
     }
 

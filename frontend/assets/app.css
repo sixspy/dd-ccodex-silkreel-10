@@ -178,3 +178,62 @@ form.inline input, form.inline select, form.inline textarea {
   border: 1px solid var(--line);
 }
 .kpi .num { font-size: 1.65rem; font-weight: 800; color: var(--rouge); }
+
+/* ---------- silkreel-10 · 定型箱门真值门闸（未锁=红，绝不假绿） ---------- */
+.gate-board { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.gate {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.gate .gate-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.gate.bad {
+  background: #fde8ea;
+  color: var(--warn);
+  border-color: var(--rouge-soft);
+  font-weight: 600;
+}
+.gate.ok {
+  background: #f0faf4;
+  color: #2d6a4f;
+  border-color: #b7e4c7;
+}
+.gate.muted-gate { background: var(--silk); color: var(--muted); }
+.gate-banner { margin: 10px 0 4px; }
+.gate-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: #fff;
+}
+.gate-row .gate-code { font-weight: 700; color: var(--ink); }
+.btn.mini { margin-top: 0; padding: 4px 10px; font-size: 0.82rem; }
+.filter-row { align-items: end; }
+.filter-row label { min-width: 120px; }
+.f10-summary { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.f10-summary .chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  background: var(--silk);
+  border: 1px solid var(--line);
+}
+.f10-summary .chip b { color: var(--rouge); }

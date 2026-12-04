@@ -204,6 +204,7 @@
           );
         });
       }
+      paintF10Dashboard(data);
     } catch (e) {
       flash(err, e.message, "err");
     }
@@ -499,6 +500,335 @@
     reload();
   }
 
+  // ---------- silkreel-10 · 定型门闸真值渲染（未锁=红，禁止假绿） ----------
+  // 真值守卫：门态颜色只来自服务端 /api/setting/doors 的 gate_tone/can_start，
+  // 前端绝不把未锁箱刷成「可开」绿态（mirage 假绿回归由 sr_f10_mirage_timer 钉死）。
+  function gateNode(box) {
+    const tone = box && box.gate_tone === "ok" ? "ok" : "bad";
+    const text = box ? box.gate_text || "" : "暂无定型箱门态回执";
+    return el("div", { className: "gate " + tone, "data-gate-tone": tone }, [
+      el("span", { className: "gate-dot" }),
+      el("span", { className: "gate-text", text: text }),
+    ]);
+  }
+
+  function timerColumns() {
+    return [
+      { key: "timer_code", label: "计时单号" },
+      { key: "box_code", label: "定型箱" },
+      { key: "shift_code", label: "班次" },
+      { key: "door_receipt_no", label: "门锁回执" },
+      { key: "door_lock_ts", label: "门锁反馈戳" },
+      { key: "timer_ts", label: "计时戳" },
+      {
+        key: "window_gap_s",
+        label: "同窗差s",
+        render: (r) => (r.window_gap_s == null ? "" : Number(r.window_gap_s).toFixed(2)),
+      },
+      { key: "target_minutes", label: "时长分" },
+      { key: "status", label: "状态" },
+    ];
+  }
+
+  async function settingPage() {
+    if (!requireAuth()) return;
+    paintUserBar();
+    const err = document.getElementById("page-err");
+    const board = document.getElementById("door-board");
+    const banner = document.getElementById("gate-banner");
+    const btn = document.getElementById("start-timer-btn");
+    const startForm = document.getElementById("timer-start-form");
+    const fbForm = document.getElementById("door-feedback-form");
+    const timerList = document.getElementById("timer-list");
+
+    function currentBoxCode() {
+      return (startForm && new FormData(startForm).get("box_code")) || "DX-癸-01";
+    }
+
+    function paintBanner(box) {
+      if (!banner) return;
+      banner.innerHTML = "";
+      banner.appendChild(gateNode(box));
+      const ready = !!(box && box.can_start && box.gate_tone === "ok");
+      if (btn) {
+        btn.disabled = !ready;
+        btn.dataset.gateReady = ready ? "1" : "0";
+        btn.textContent = ready ? "启动保温计时" : "箱门未锁 · 禁启动保温计时";
+      }
+    }
+
+    async function reload() {
+      try {
+        const data = await api("/api/setting/doors");
+        const boxes = data.boxes || [];
+        if (board) {
+          board.innerHTML = "";
+          if (!boxes.length) {
+            board.appendChild(el("p", { className: "muted", text: "尚未登记定型箱，请先在下方上报门锁反馈。" }));
+          }
+          boxes.forEach((b) => {
+            const row = el("div", { className: "gate-row" }, [
+              el("span", { className: "gate-code", text: b.box_code + "（" + (b.shift_code || "癸班") + "）" }),
+              gateNode(b),
+            ]);
+            board.appendChild(row);
+          });
+        }
+        const code = currentBoxCode();
+        const cur = boxes.find((b) => b.box_code === code) || boxes[0] || null;
+        paintBanner(cur);
+
+        if (timerList) {
+          timerList.innerHTML = "";
+          const rows = await api("/api/timers?box_code=" + encodeURIComponent(code) + "&limit=20");
+          if (!rows.length) {
+            timerList.appendChild(el("p", { className: "muted", text: "该箱暂无正式计时行（未锁拒写不会落行）。" }));
+          } else {
+            timerList.appendChild(renderTable(timerColumns(), rows));
+          }
+        }
+      } catch (e) {
+        flash(err, e.message, "err");
+      }
+    }
+
+    if (fbForm) {
+      fbForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(fbForm);
+        try {
+          const body = {
+            box_code: fd.get("box_code"),
+            locked: fd.get("locked") === "1",
+            note: fd.get("note") || "",
+          };
+          const rcp = (fd.get("receipt_no") || "").trim();
+          if (rcp) body.receipt_no = rcp;
+          const res = await api("/api/setting/boxes/" + encodeURIComponent(body.box_code) + "/door-feedback", {
+            method: "POST",
+            body,
+          });
+          flash(err, "门锁回执已上报：" + (res.receipt && res.receipt.receipt_no || ""), "ok");
+          if (startForm) {
+            const boxInput = startForm.querySelector('[name="box_code"]');
+            if (boxInput) boxInput.value = body.box_code;
+          }
+          fbForm.reset();
+          if (fbForm.querySelector('[name="box_code"]')) fbForm.querySelector('[name="box_code"]').value = body.box_code;
+          if (fbForm.querySelector('[name="locked"]')) fbForm.querySelector('[name="locked"]').value = body.locked ? "1" : "0";
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+        }
+      });
+    }
+
+    if (startForm) {
+      startForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        if (btn && btn.disabled) {
+          flash(err, "箱门未锁或回执非同窗有效：禁止启动保温计时（服务端同样拒写）", "err");
+          return;
+        }
+        const fd = new FormData(startForm);
+        const body = {
+          box_code: fd.get("box_code"),
+          target_minutes: parseInt(fd.get("target_minutes") || "30", 10),
+          batch_ref: fd.get("batch_ref") || "",
+          note: "",
+        };
+        const code = (fd.get("timer_code") || "").trim();
+        const rcp = (fd.get("receipt_no") || "").trim();
+        if (code) body.timer_code = code;
+        if (rcp) body.receipt_no = rcp;
+        try {
+          const t = await api("/api/setting/boxes/" + encodeURIComponent(body.box_code) + "/timers", {
+            method: "POST",
+            body,
+          });
+          flash(err, "保温计时已正式落账：" + t.timer_code + "，门锁回执 " + t.door_receipt_no + "（双戳同窗）", "ok");
+          startForm.reset();
+          if (startForm.querySelector('[name="box_code"]')) startForm.querySelector('[name="box_code"]').value = body.box_code;
+          if (startForm.querySelector('[name="target_minutes"]')) startForm.querySelector('[name="target_minutes"]').value = body.target_minutes;
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+          reload();
+        }
+      });
+    }
+
+    const boxInput2 = startForm && startForm.querySelector('[name="box_code"]');
+    if (boxInput2) boxInput2.addEventListener("change", reload);
+    reload();
+  }
+
+  async function timerPage() {
+    if (!requireAuth()) return;
+    paintUserBar();
+    const err = document.getElementById("page-err");
+    const list = document.getElementById("timer-list");
+    const filterForm = document.getElementById("timer-filter-form");
+    const finishForm = document.getElementById("timer-finish-form");
+
+    async function reload() {
+      try {
+        const fd = filterForm ? new FormData(filterForm) : null;
+        const params = new URLSearchParams();
+        if (fd) {
+          const bc = (fd.get("box_code") || "").trim();
+          const st = fd.get("status") || "";
+          if (bc) params.set("box_code", bc);
+          if (st) params.set("status", st);
+        }
+        params.set("limit", "200");
+        const rows = await api("/api/timers?" + params.toString());
+        if (list) {
+          list.innerHTML = "";
+          if (!rows.length) {
+            list.appendChild(el("p", { className: "muted", text: "暂无正式计时行。" }));
+            return;
+          }
+          const table = renderTable(timerColumns(), rows);
+          list.appendChild(table);
+          const actionWrap = el("div", { className: "gate-board", style: "margin-top:10px;" });
+          rows.filter((r) => r.status === "计时中").forEach((r) => {
+            const row = el("div", { className: "gate-row" }, [
+              el("span", { className: "gate-code", text: "#" + r.id + " " + r.timer_code + " · " + r.box_code }),
+              (() => {
+                const wrap = el("span");
+                const doneBtn = el("button", {
+                  className: "btn mini", type: "button", text: "完结",
+                  onclick: async () => { await finishTimer(r.id, "完结计时"); },
+                });
+                const abortBtn = el("button", {
+                  className: "btn mini ghost", type: "button", text: "中止",
+                  style: "margin-left:8px;",
+                  onclick: async () => { await finishTimer(r.id, "中止计时"); },
+                });
+                wrap.appendChild(doneBtn);
+                wrap.appendChild(abortBtn);
+                return wrap;
+              })(),
+            ]);
+            actionWrap.appendChild(row);
+          });
+          if (actionWrap.children.length) list.appendChild(actionWrap);
+        }
+      } catch (e) {
+        flash(err, e.message, "err");
+      }
+    }
+
+    async function finishTimer(id, verb) {
+      try {
+        await api("/api/timers/" + id + (verb === "完结计时" ? "/complete" : "/abort"), {
+          method: "POST", body: { note: "计时页操作：" + verb },
+        });
+        flash(err, "计时单 #" + id + " 已" + verb + "，箱门计时锁已释放", "ok");
+        reload();
+      } catch (e) {
+        flash(err, e.message, "err");
+      }
+    }
+
+    if (filterForm) {
+      filterForm.addEventListener("submit", (ev) => { ev.preventDefault(); reload(); });
+    }
+    const refreshBtn = document.getElementById("timer-refresh-btn");
+    if (refreshBtn) refreshBtn.addEventListener("click", reload);
+    if (finishForm) {
+      finishForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(finishForm);
+        const id = parseInt(fd.get("timer_id"), 10);
+        const action = ev.submitter && ev.submitter.value ? ev.submitter.value : "complete";
+        if (!id) { flash(err, "请填写计时单 ID", "err"); return; }
+        try {
+          await api("/api/timers/" + id + (action === "abort" ? "/abort" : "/complete"), {
+            method: "POST", body: { note: fd.get("note") || "" },
+          });
+          flash(err, "计时单 #" + id + " 已处理，箱门计时锁已释放", "ok");
+          finishForm.reset();
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+        }
+      });
+    }
+    reload();
+  }
+
+  async function dryingPage() {
+    if (!requireAuth()) return;
+    paintUserBar();
+    const err = document.getElementById("page-err");
+    const list = document.getElementById("drying-list");
+    const gate = document.getElementById("drying-gate");
+    try {
+      const board = await api("/api/drying/rooms");
+      if (list) {
+        list.innerHTML = "";
+        list.appendChild(renderTable([
+          { key: "room_code", label: "烘丝房" },
+          { key: "room_name", label: "名称" },
+          { key: "shift_code", label: "班次" },
+          { key: "temp_c", label: "温度℃" },
+          { key: "humidity_pct", label: "湿度%" },
+          { key: "batch_ref", label: "卷号" },
+          { key: "status", label: "状态" },
+        ], board.rooms || []));
+      }
+      if (gate) {
+        gate.innerHTML = "";
+        const doors = await api("/api/setting/doors");
+        (doors.boxes || []).forEach((b) => gate.appendChild(el("div", { className: "gate-row" }, [
+          el("span", { className: "gate-code", text: b.box_code }),
+          gateNode(b),
+        ])));
+      }
+    } catch (e) {
+      flash(err, e.message, "err");
+    }
+  }
+
+  function paintF10Dashboard(data) {
+    const doorHost = document.getElementById("f10-door");
+    const timerHost = document.getElementById("f10-timers");
+    if (doorHost && data.setting) {
+      doorHost.innerHTML = "";
+      const board = data.setting;
+      const summary = el("div", { className: "f10-summary" }, [
+        el("span", { className: "chip", text: "定型箱 " + (board.total || 0) }),
+        el("span", { className: "chip", text: "门已锁 " + (board.door_locked_count || 0) }),
+        el("span", { className: "chip", text: "可启动 " + (board.ready_count || 0) }),
+        el("span", { className: "chip", text: "争用面 " + (board.lock_surface || "箱门计时锁") }),
+      ]);
+      doorHost.appendChild(summary);
+      (board.boxes || []).forEach((b) => {
+        doorHost.appendChild(el("div", { className: "card", style: "margin-bottom:0;" }, [
+          el("h3", { text: b.box_code + " · " + (b.box_name || b.shift_code || "癸班") }),
+          gateNode(b),
+        ]));
+      });
+    }
+    if (timerHost && data.timers) {
+      const tb = data.timers;
+      timerHost.innerHTML = "";
+      timerHost.appendChild(el("div", { className: "f10-summary" }, [
+        el("span", { className: "chip", text: "计时中 " + (tb.active || 0) }),
+        el("span", { className: "chip", text: "已完成 " + (tb.completed || 0) }),
+        el("span", { className: "chip", text: "已中止 " + (tb.aborted || 0) }),
+      ]));
+      const rows = tb.active_rows || [];
+      if (!rows.length) {
+        timerHost.appendChild(el("p", { className: "muted", text: "当前无计时中的正式保温计时。" }));
+      } else {
+        timerHost.appendChild(renderTable(timerColumns(), rows));
+      }
+    }
+  }
+
   function markNav() {
     const path = window.location.pathname.split("/").pop() || "";
     document.querySelectorAll(".hnav a").forEach((a) => {
@@ -516,4 +846,7 @@
   else if (page === "denier") denierPage();
   else if (page === "skein") skeinPage();
   else if (page === "stubs") stubsPage();
+  else if (page === "setting") settingPage();
+  else if (page === "timer") timerPage();
+  else if (page === "drying") dryingPage();
 })();

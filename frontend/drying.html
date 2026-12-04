@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>烘丝房台账 · 缫丝煮茧台</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body data-page="drying">
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">烘丝<em>房台账</em></div>
+      <div>
+        <span id="userbar" class="muted"></span>
+        <button id="logout-btn" class="btn ghost" type="button">退出</button>
+      </div>
+    </div>
+    <nav class="hnav">
+      <a href="/index.html">总览</a>
+      <a href="/cocoon.html">茧批分拣</a>
+      <a href="/cook.html">煮茧场次</a>
+      <a href="/denier.html">纤度封存</a>
+      <a href="/skein.html">丝绞发运</a>
+      <a href="/drying.html">烘丝</a>
+      <a href="/setting.html">定型</a>
+      <a href="/timer.html">保温计时</a>
+      <a href="/stubs.html">外设空桩</a>
+    </nav>
+    <div id="page-err"></div>
+
+    <div class="card">
+      <h2>烘丝房状态（烘丝 → 定型 上游）</h2>
+      <p class="muted">
+        烘丝是定型的上游：烘丝批次转定型箱后，须先取得箱门闭锁回执，才能启动保温计时。
+      </p>
+      <div id="drying-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>定型箱门闸速览（真值口径）</h2>
+      <div id="drying-gate"></div>
+      <p style="margin-top:12px;">
+        <a class="btn" href="/setting.html">前往定型页：上报门锁回执 / 启动保温计时</a>
+      </p>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

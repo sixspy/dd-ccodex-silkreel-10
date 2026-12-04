@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>定型箱门 · 保温计时闸 · 缫丝煮茧台</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body data-page="setting">
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">定型<em>箱门计时闸</em></div>
+      <div>
+        <span id="userbar" class="muted"></span>
+        <button id="logout-btn" class="btn ghost" type="button">退出</button>
+      </div>
+    </div>
+    <nav class="hnav">
+      <a href="/index.html">总览</a>
+      <a href="/cocoon.html">茧批分拣</a>
+      <a href="/cook.html">煮茧场次</a>
+      <a href="/denier.html">纤度封存</a>
+      <a href="/skein.html">丝绞发运</a>
+      <a href="/drying.html">烘丝</a>
+      <a href="/setting.html">定型</a>
+      <a href="/timer.html">保温计时</a>
+      <a href="/stubs.html">外设空桩</a>
+    </nav>
+    <div id="page-err"></div>
+
+    <div class="card" id="door-gate-card" data-gate-endpoint="/api/setting/doors" data-f10-ticket="silkreel-10">
+      <h2>定型箱门 · 门锁回执</h2>
+      <p class="muted">
+        缫丝质检室当班日志 · 癸班 · 编号 silkreel-10。独核句：
+        <strong>箱门锁反馈与计时戳同窗，未锁禁开</strong>；癸班只认门锁回执。
+      </p>
+      <div id="door-board" class="gate-board"></div>
+      <form id="door-feedback-form" class="inline">
+        <label>定型箱号</label>
+        <input name="box_code" value="DX-癸-01" required />
+        <label>门锁反馈</label>
+        <select name="locked">
+          <option value="1">闭锁到位（出具门锁回执）</option>
+          <option value="0">未锁（箱门未闩到位）</option>
+        </select>
+        <label>回执号（留空自动生成）</label>
+        <input name="receipt_no" placeholder="DOOR-RCP-…" />
+        <label>备注</label>
+        <input name="note" placeholder="如：癸班接班核对箱门" />
+        <button class="btn" type="submit">上报门锁回执</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>启动保温计时（甲路径 · 单事务）</h2>
+      <p class="muted">
+        箱门闭锁核验与正式计时写入、校验在同一事务：未锁一律拒写，失败正式区不增行。
+        席位口令与卷路径仍走现行登录包与卷号口径。
+      </p>
+      <div id="gate-banner" class="gate-banner" data-gate-banner="DX-癸-01"></div>
+      <form id="timer-start-form" class="inline">
+        <label>定型箱号</label>
+        <input name="box_code" value="DX-癸-01" required />
+        <label>计时单号（留空自动生成）</label>
+        <input name="timer_code" placeholder="TIMER-…" />
+        <label>保温时长（分钟）</label>
+        <input name="target_minutes" type="number" value="30" min="1" max="600" />
+        <label>卷路径 / 卷号（现行卷包路径）</label>
+        <input name="batch_ref" placeholder="如 卷-癸-07" />
+        <label>绑定门锁回执号（留空取箱当前有效回执）</label>
+        <input name="receipt_no" placeholder="留空 = 当前门锁回执" />
+        <button id="start-timer-btn" class="btn" type="submit" data-gate-action="start-hold-timer">
+          启动保温计时
+        </button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>本箱正式保温计时（最近）</h2>
+      <div id="timer-list"></div>
+      <p class="muted">完整台账与完结操作见 <a href="/timer.html">计时页</a>。</p>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

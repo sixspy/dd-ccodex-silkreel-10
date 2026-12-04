@@ -16,6 +16,9 @@ from backend import (
     cook_flow,
     denier_seal_flow,
     denier_stub,
+    door_flow,
+    door_mutex,
+    drying_flow,
     identity,
     mutex,
     policy,
@@ -24,6 +27,7 @@ from backend import (
     skein_flow,
     silk_rules,
     store,
+    timer_flow,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -40,8 +44,14 @@ def db():
         identity.ensure_demo_staff(_CONN)
         denier_stub.ensure(_CONN)
         bath_stub.ensure(_CONN)
+        drying_flow.ensure(_CONN)
         _CONN.commit()
     return _CONN
+
+
+def f10_conn():
+    """sr_f10 写口使用每请求独立连接，保证并发双请求在 SQLite 层真实争用。"""
+    return store.open_db()
 
 
 @app.on_event("startup")
@@ -100,6 +110,7 @@ def api_meta():
         "denier_targets": silk_rules.DENIER_TARGETS,
         "process_steps": silk_rules.process_steps(),
         "sort_hints": silk_rules.batch_sort_hints(),
+        "f10": door_flow.f10_meta(),
     }
 
 
@@ -511,6 +522,206 @@ def api_stub_bath(authorization: str | None = Header(default=None)):
 def api_patch_bath(body: StubPatch, authorization: str | None = Header(default=None)):
     actor_from(authorization, write=True)
     return bath_stub.patch(db(), linked=body.linked, last_temp_c=body.last_temp_c)
+
+
+# ---------- silkreel-10 · 定型箱门 → 保温计时（甲路径单事务） ----------
+class SettingBoxBody(BaseModel):
+    box_code: str
+    box_name: str = ""
+    shift_code: str = "癸班"
+    lane: str = ""
+
+
+class DoorFeedbackBody(BaseModel):
+    locked: bool
+    receipt_no: str | None = None
+    source: str = "定型箱门锁回执"
+    note: str = ""
+
+
+class HoldTimerBody(BaseModel):
+    timer_code: str = ""
+    target_minutes: int = Field(default=30, ge=1, le=600)
+    receipt_no: str | None = None
+    batch_ref: str = ""
+    note: str = ""
+
+
+class TimerFinishBody(BaseModel):
+    note: str = ""
+
+
+@app.get("/api/setting/boxes")
+def api_setting_boxes(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    conn = f10_conn()
+    try:
+        return door_flow.list_boxes(conn)
+    finally:
+        conn.close()
+
+
+@app.post("/api/setting/boxes")
+def api_register_setting_box(
+    body: SettingBoxBody, authorization: str | None = Header(default=None)
+):
+    user = actor_from(authorization, write=True)
+    conn = f10_conn()
+    try:
+        try:
+            return door_flow.register_box(
+                conn,
+                box_code=body.box_code,
+                box_name=body.box_name,
+                shift_code=body.shift_code,
+                lane=body.lane,
+                actor=user["login_name"],
+            )
+        except Exception as e:
+            raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/setting/doors")
+def api_setting_doors(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    conn = f10_conn()
+    try:
+        return door_flow.door_board(conn)
+    finally:
+        conn.close()
+
+
+@app.post("/api/setting/boxes/{box_code}/door-feedback")
+def api_door_feedback(
+    box_code: str,
+    body: DoorFeedbackBody,
+    authorization: str | None = Header(default=None),
+):
+    user = actor_from(authorization, write=True)
+    conn = f10_conn()
+    try:
+        try:
+            return door_flow.report_feedback(
+                conn,
+                box_code=box_code,
+                locked=body.locked,
+                receipt_no=body.receipt_no,
+                actor=user["login_name"],
+                source=body.source,
+                note=body.note,
+            )
+        except Exception as e:
+            raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.post("/api/setting/boxes/{box_code}/timers")
+def api_start_hold_timer(
+    box_code: str,
+    body: HoldTimerBody,
+    authorization: str | None = Header(default=None),
+):
+    user = actor_from(authorization, write=True)
+    conn = f10_conn()
+    try:
+        try:
+            return timer_flow.start_hold_timer(
+                conn,
+                box_code=box_code,
+                actor=user["login_name"],
+                target_minutes=body.target_minutes,
+                timer_code=body.timer_code or None,
+                receipt_no=body.receipt_no,
+                batch_ref=body.batch_ref,
+                note=body.note,
+            )
+        except door_mutex.DoorTimerLockBusy as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+        except Exception as e:
+            raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/timers")
+def api_list_timers(
+    authorization: str | None = Header(default=None),
+    box_code: str | None = None,
+    status: str | None = None,
+    limit: int = Query(200, ge=1, le=500),
+):
+    actor_from(authorization)
+    conn = f10_conn()
+    try:
+        return timer_flow.list_timers(
+            conn, box_code=box_code, status=status, limit=limit
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/api/timers/{timer_id}")
+def api_get_timer(timer_id: int, authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    conn = f10_conn()
+    try:
+        row = timer_flow.get_timer(conn, timer_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="保温计时单不存在")
+        return row
+    finally:
+        conn.close()
+
+
+@app.post("/api/timers/{timer_id}/complete")
+def api_complete_timer(
+    timer_id: int,
+    body: TimerFinishBody,
+    authorization: str | None = Header(default=None),
+):
+    user = actor_from(authorization, write=True)
+    conn = f10_conn()
+    try:
+        try:
+            return timer_flow.complete_timer(
+                conn, timer_id, user["login_name"], body.note
+            )
+        except Exception as e:
+            raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.post("/api/timers/{timer_id}/abort")
+def api_abort_timer(
+    timer_id: int,
+    body: TimerFinishBody,
+    authorization: str | None = Header(default=None),
+):
+    user = actor_from(authorization, write=True)
+    conn = f10_conn()
+    try:
+        try:
+            return timer_flow.abort_timer(
+                conn, timer_id, user["login_name"], body.note
+            )
+        except Exception as e:
+            raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/drying/rooms")
+def api_drying_rooms(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    conn = f10_conn()
+    try:
+        return drying_flow.room_board(conn)
+    finally:
+        conn.close()
 
 
 @app.get("/api/health")
